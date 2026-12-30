@@ -57,10 +57,18 @@ and the regeneration/verification commands:
 **`RESEARCH.md §1.6.4`** and **`RESEARCH.md §1.6.6`**.
 
 ```
-python3 native-call/airpage.py --check              # verify nc-native.js is in sync (writes nothing)
-python3 native-call/airpage.py --out nc-native.js   # regenerate (iPhone18,4 / 24A437)
+python3 native-call/airpage.py --check              # verify nc-native.js is in sync with Air default (writes nothing)
+python3 native-call/airpage.py --out nc-native.js   # regenerate Air default (iPhone18,4 / 24A437)
+python3 native-call/airpage.py --model iPhone19,7 --build 24A446 --out nc-native.js
+                                                    # regenerate the deployed A20|24A446 build
+python3 native-call/airpage.py --model iPhone19,7 --build 24A446 --check
 python3 native-call/test_ui.py                      # panel self-test (node --check + DOM stub)
 ```
+
+The committed `nc-native.js` is generated for **A20|24A446** (iPhone19,7), with
+`PF_STATIC`, `JSC_OPS_BY_KEY` and `MUNMAP_OPS_BY_KEY` carrying the measured A20
+values; the Air/A19Pro tables remain the generator defaults and the fallback
+used by offline tests.
 
 ## Why the table is keyed on (chip, build), not on the model
 

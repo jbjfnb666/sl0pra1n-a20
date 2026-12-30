@@ -2,15 +2,17 @@
  *
  * Safe, no-reload loader for an already-held Air page.  It fetches the
  * standalone module and evaluates it in the held parent window (or the
- * current window when already there).  The module attaches window.sys.b2 and
- * window.sys.coreipc itself; this loader only reports what happened.
+ * current window when already there).  The module attaches window.sys.b2,
+ * window.sys.coreipc and window.sys.kaslr itself; this loader only reports
+ * what happened.
  *
  * Use from Safari Web Inspector / the eval channel:
  *   (0,eval)(await (await fetch('/tools/sys_extras_inject.js?v=' + Date.now())).text())
  * or mount/eval it from a same-origin Halfboard srcdoc iframe (it targets
  * window.parent when the parent has window.sys).
  *
- * Returns a Promise resolving to {ok, target, module, b2, coreipc, methods, error?}.
+ * Returns a Promise resolving to {ok, target, module, b2, coreipc, kaslr,
+ * kaslrMethods, methods, error?}.
  */
 (function () {
   "use strict";
@@ -33,15 +35,20 @@
       if (typeof target.__ncSysExtrasInstall === "function")
         target.__ncSysExtrasInstall(sys, target);
     } catch (eI) {}
-    var ok = !!(sys && sys.b2 && sys.coreipc);
+    var kaslr = !!(sys && sys.kaslr && (typeof sys.kaslr === "object" || typeof sys.kaslr === "function"));
+    var kaslrMethods = [];
+    if (kaslr) { try { kaslrMethods = Object.keys(sys.kaslr); } catch (eK) {} }
+    var ok = !!(sys && sys.b2 && sys.coreipc && kaslr);
     var out = {
       ok: ok,
       target: (target === W) ? "self" : "parent",
       module: target.__ncSysExtras ? target.__ncSysExtras.VERSION : null,
       b2: !!(sys && sys.b2),
       coreipc: !!(sys && sys.coreipc),
+      kaslr: kaslr,
+      kaslrMethods: kaslrMethods,
       methods: sys ? Object.keys(sys) : [],
-      error: ok ? null : "module loaded but window.sys.b2/coreipc missing (is window.sys mounted?)"
+      error: ok ? null : "module loaded but window.sys.b2/coreipc/kaslr missing (is window.sys mounted?)"
     };
     return out;
   }).catch(function (e) {

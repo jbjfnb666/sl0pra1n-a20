@@ -3091,6 +3091,13 @@ class Handler(BaseHTTPRequestHandler):
             if fp is None:
                 return self._send(404, b"not found\n")
             return self._file(fp)
+        if parts.path in ("/kaslr_slide_data.js", "/tools/kaslr_slide_data.js"):
+            # Generated KASLR candidate cache lives under data/ (produced by
+            # tools/gen_kaslr_slide_data.py); serve only this explicit asset.
+            fp = os.path.join(DATA, "kaslr_slide_data.js")
+            if not os.path.isfile(fp):
+                return self._send(404, b"not found\n")
+            return self._file(fp, ctype="application/javascript; charset=utf-8")
         if parts.path == "/status":
             want = None
             for k, v in parse_qsl(parts.query, keep_blank_values=True):

@@ -52,6 +52,18 @@ E446.update({
     "memfill": (0x1EADC1878, 0x19B75CF00, 0x15268978, 0xFFFFFFFF),
     "memcopy": (0x1EADC1868, 0x19B75CEFC, 0x15266959, 0xFFFFFFFF),
 })
+# A20|24A446 (iPhone19,7, 24A446): measured from the device's own A20 dyld
+# cache; all five cells differ from the A19Pro/Lemon 24A446 table above.
+E20 = {
+    "invoke":   (0x1EC130448, 0x1AB4ABA18, 0xA9BD57F6DAC1A7FE,
+                 0xFFFFFFFFFFFFFFFF),
+    "memfill":  (0x1EB025758, 0x19B12FDB4, 0x153F3137, 0xFFFFFFFF),
+    "memcopy":  (0x1EB025748, 0x19B12FDB0, 0x153F1564, 0xFFFFFFFF),
+    "noop":     (0x1E923E258, 0x183E64AB4, 0xD65F03C052800000,
+                 0xFFFFFFFFFFFFFFFF),
+    "dispatch": (0x1E9242738, 0x18400A9C4, 0xF9400800B40000E0,
+                 0xFFFFFFFFFFFFFFFF),
+}
 
 # RESEARCH.md §1.5.3: _munmap slot/target come from offsets.json; the code
 # qword is the 24A437 libsystem_kernel prologue read from
@@ -66,7 +78,7 @@ MUNMAP = {
 }
 
 
-def check(build, model, want, nsys):
+def check(build, model, want, nsys, munmap=None):
     doc = airpage.table_doc(offsets.resolve(model, build))
     got = doc.get("jsc") or {}
     ok(sorted(got) == sorted(want),
@@ -80,7 +92,7 @@ def check(build, model, want, nsys):
            "%s %s = slot 0x%x -> 0x%x code 0x%x"
            % (build, name, slot, target, code))
     mu = doc.get("munmap") or {}
-    mslot, mtgt, mcode, mmask = MUNMAP[build]
+    mslot, mtgt, mcode, mmask = munmap or MUNMAP[build]
     ok(mu and int(mu["slot"].rstrip("n"), 16) == mslot
        and int(mu["target"].rstrip("n"), 16) == mtgt
        and int(mu["code"].rstrip("n"), 16) == mcode
@@ -98,6 +110,9 @@ def check(build, model, want, nsys):
 
 d437 = check("24A437", "iPhone18,4", E437, 41)
 d446 = check("24A446", "iPhone99,11", E446, 36)
+d20 = check("24A446", "iPhone19,7", E20, 32,
+            (0x1E87384D0, 0x235D4B20C, 0xA9BE4FF4DAC1A7FE,
+             0xFFFFFFFFFFFFFFFF))
 
 ok(d437["jsc"]["invoke"]["slot"] != d446["jsc"]["invoke"]["slot"],
    "the invoke slot is per build (24A437 0x1ebecba28 vs 24A446 0x1ebecbb98)")
@@ -108,20 +123,27 @@ js = airpage._js_table(d437)
 ok('"invoke": {slot: 0x1ebecba28n, target: 0x1abde7cd8n' in js
    and '"memfill": {slot: 0x1eadc1868n, target: 0x19b75cf00n' in js,
    "the generated table text carries the 24A437 cells")
+js20 = airpage._js_table(d20)
+ok('"invoke": {slot: 0x1ec130448n, target: 0x1ab4aba18n' in js20
+   and '"memcopy": {slot: 0x1eb025748n, target: 0x19b12fdb0n' in js20
+   and 'pf: {addr: 0x1ea77a708n' in js20,
+   "the generated A20 table text carries the A20 cells and static pf")
 
-# the committed artifact is the 24A437 generation
+# the committed artifact is the A20|24A446 generation
 nc = os.path.join(ROOT, "nc-native.js")
 with open(nc, encoding="utf-8") as fh:
     src = fh.read()
-ok('"invoke": {slot: 0x1ebecba28n, target: 0x1abde7cd8n' in src
-   and '"memcopy": {slot: 0x1eadc1858n, target: 0x19b75cefcn' in src,
-   "nc-native.js carries the 24A437 invoke/memcopy cells")
+ok('key: "A20|24A446"' in src
+   and '"invoke": {slot: 0x1ec130448n, target: 0x1ab4aba18n' in src
+   and '"memcopy": {slot: 0x1eb025748n, target: 0x19b12fdb0n' in src
+   and 'pf: {addr: 0x1ea77a708n' in src,
+   "nc-native.js carries the A20 invoke/memcopy cells and static pf")
 ok("sys.memset" not in src or "memset: safe(function" in src,
    "nc-native.js defines sys.memset")
-ok('munmap: {slot: 0x1e84fc4d0n, target: 0x237efe344n, '
-   'code: 0xa9be4ff4d503237fn' in src
+ok('munmap: {slot: 0x1e87384d0n, target: 0x235d4b20cn, '
+   'code: 0xa9be4ff4dac1a7fen' in src
    and "munmap: sysMunmap" in src
    and "munmapFixed: sysMunmap" in src,
-   "nc-native.js carries the 24A437 _munmap cell and sys.munmap aliases")
+   "nc-native.js carries the A20 _munmap cell and sys.munmap aliases")
 
 print("\n%d checks, 0 failed" % N[0])

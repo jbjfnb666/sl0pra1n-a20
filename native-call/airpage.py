@@ -5340,6 +5340,19 @@ PF_STATIC = {
                        "0x1eba8d820 has low14 0x1820 and S is 16 KiB aligned, "
                        "so static must end 0x1820 (0x1ea09d820 = 24A446-0x10); "
                        "confirmed on device by the _stat64 slot gate"),
+    # A20 (iPhone19,2/19,3/19,7, 24A446): measured from the device's own
+    # downloaded dyld cache.  libicucore __AUTH_CONST UTextFuncs table at
+    # 0x1ea77a708: tableSize 0x70, q1=0, five text pointers (clone
+    # 0x193607928, nativeLength 0x193607a00, access 0x19362db14, extract
+    # 0x193696d80, close 0x193608848).  The earlier on-device roll's live
+    # pFuncs (0x209fee708) has low14 0x2708, which only this candidate in
+    # libicucore matches (slide 0x1f874000, 16 KiB aligned).
+    "A20|24A446": (0x1EA77A708,
+                   "MEASURED from the device's 24A446 A20 dyld cache: "
+                   "libicucore __AUTH_CONST UTextFuncs table, tableSize 0x70, "
+                   "five text pointers; low14 0x2708 matches the live pf "
+                   "0x209fee708 (slide 0x1f874000), confirmed on device by the "
+                   "_stat64 slot gate"),
 }
 
 # RESEARCH.md §1.4.1: the __jsc_ops memory primitives (operationMemoryFill =
@@ -5373,6 +5386,27 @@ JSC_OPS = {
                      0xFFFFFFFFFFFFFFFF),
     },
 }
+# A20|24A446: measured from the device's 24A446 A20 dyld cache (with the
+# matching symbols resolved from the Air 24A437 cache).  The JSC __jsc_ops
+# cells are at 0x1eb025738 (not the A19Pro/Lemon 0x1eadc18xx), the no-op and
+# CoreGraphics dispatch cells sit in CoreGraphics __AUTH_CONST, and every code
+# prefix is the actual bytes at the gated target.  invoke is the ANECompiler
+# std::function dispatcher at 0x1ab4aba18 (symbol
+# __ZNSt3__116__variant_detail...__destroy...); its A20 prologue starts with
+# the PAC instruction 0xdac1a7fe before pacibsp/stp, hence the full 8-byte
+# code word 0xa9bd57f6dac1a7fe.
+JSC_OPS_BY_KEY = {
+    "A20|24A446": {
+        "invoke":   (0x1EC130448, 0x1AB4ABA18, 0xA9BD57F6DAC1A7FE,
+                     0xFFFFFFFFFFFFFFFF),
+        "memfill":  (0x1EB025758, 0x19B12FDB4, 0x153F3137, 0xFFFFFFFF),
+        "memcopy":  (0x1EB025748, 0x19B12FDB0, 0x153F1564, 0xFFFFFFFF),
+        "noop":     (0x1E923E258, 0x183E64AB4, 0xD65F03C052800000,
+                     0xFFFFFFFFFFFFFFFF),
+        "dispatch": (0x1E9242738, 0x18400A9C4, 0xF9400800B40000E0,
+                     0xFFFFFFFFFFFFFFFF),
+    },
+}
 
 # RESEARCH.md §1.5.3: _munmap is the libsqlite3 __AUTH import cell already in
 # offsets.json (24A437 slot 0x1e84fc4d0 -> target 0x237efe344, qword
@@ -5386,6 +5420,13 @@ JSC_OPS = {
 MUNMAP_OPS = {
     "24A437": (0xA9BE4FF4D503237F, 0xFFFFFFFFFFFFFFFF),
     "24A446": (0xA9BE4FF4D503237F, 0xFFFFFFFFFFFFFFFF),
+}
+# A20|24A446's libsystem_kernel _munmap does not start with pacibsp; the
+# measured 8-byte prefix at target 0x235d4b20c is fe a7 c1 da f4 4f be a9
+# (xpaci x30; stp x20,x19,[sp,#-0x20]!), so the build-default 24A446 qword
+# above is wrong for this chip and the munmap gate must use its own prefix.
+MUNMAP_OPS_BY_KEY = {
+    "A20|24A446": (0xA9BE4FF4DAC1A7FE, 0xFFFFFFFFFFFFFFFF),
 }
 
 
@@ -5453,14 +5494,14 @@ def table_doc(table):
     # RESEARCH.md §1.4.1: the __jsc_ops/invoke cells are a SEPARATE table -- the
     # window.sys slot census (sys.status().slots) is the libc rung set and
     # must not change when a JSC-op cell is added.
-    js = JSC_OPS.get(table.build)
+    js = JSC_OPS_BY_KEY.get(table.key) or JSC_OPS.get(table.build)
     if js:
         doc["jsc"] = {name: {"slot": "0x%xn" % r[0],
                              "target": "0x%xn" % r[1],
                              "code": "0x%xn" % r[2],
                              "cmask": "0x%xn" % r[3]}
                       for name, r in sorted(js.items())}
-    mu = MUNMAP_OPS.get(table.build)
+    mu = MUNMAP_OPS_BY_KEY.get(table.key) or MUNMAP_OPS.get(table.build)
     if mu and table.has("_munmap") and table.targets.get("_munmap"):
         doc["munmap"] = {"slot": "0x%xn" % table.require("_munmap"),
                          "target": "0x%xn" % table.targets["_munmap"],

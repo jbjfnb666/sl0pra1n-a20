@@ -43,6 +43,26 @@ Optionally:
 
 **Complete demo video on X: [https://x.com/\_\_jeff_________/status/2136572527702847776](https://x.com/__jeff_________/status/2136572527702847776)**
 
+**Web console (one-tap exploit page + live device dashboard):** `sl0web.py`
+serves `/` (phone landing page with a single run button, all optional
+extensions on), `/admin` (real-time device monitor + remote tool console) and
+`/sl0/api/*` (state, SSE, agent command queue). See [`WEBUI.md`](WEBUI.md).
+
+**Device test client (iOS):** `webtest/` is the WebTest Swift/UIKit client
+(`com.jbjf.webtest`) for run control, live device/server logs and remote Agent
+debugging. A prebuilt unsigned IPA is provided at
+`webtest/dist/WebTest-unsigned.ipa`; re-sign it with your own certificate and
+provisioning profile before installing. The real exploit must run in **Safari**
+(`WKWebView` is debug-only and ends in `NOFAKE`). See
+[`webtest/README.md`](webtest/README.md).
+
+**A20 / 24A446 port + KASLR leak lab:** this working tree carries measured
+A20 tables and KASLR decmpfs leak primitives (`sys.kaslr` in
+`native-call/sys_extras.js`, LZFSE CVE-2026-132470 and LZBITMAP
+CVE-2026-113910), host voting tools and Halfboard Kernel App; see
+[`tools/KASLR.md`](tools/KASLR.md). KASLR recovery is a kernel slide
+information leak only — it does not provide kernel read/write.
+
 ## Overview
 
 `./pwn` is the single entry point. It starts an in-process HTTPS listener,

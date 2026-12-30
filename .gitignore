@@ -14,3 +14,11 @@ __pycache__/
 tmp/
 /target/
 .DS_Store
+
+# Signing assets and local build products (do not publish credentials)
+signing_by2ymu/
+webtest/signing/
+webtest/build/
+*.p12
+*.keychain-db
+*.mobileprovision

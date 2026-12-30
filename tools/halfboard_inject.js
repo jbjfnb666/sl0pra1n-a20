@@ -5,7 +5,8 @@
  * phone width (390 CSS px) scaled to cover the host layout viewport.  Before
  * mounting, installs parent.__halfHost = {openFileBrowser, getChainLog,
  * getStatus, getCapabilities, memRead, memWrite, getTargetFlags, copyText,
- * netFetch, readFile, listFiles, postUrl, getDeviceInfo, snapshotPage} so the
+ * netFetch, readFile, listFiles, postUrl, getDeviceInfo, snapshotPage,
+ * coreipcStatus, coreipcCall, kaslrStatus, injectSysExtras, ...} so the
  * iframe reads the chain page's real functions/globals with safe fallbacks.
  *
  * Auto-show: this file is also the post-chain watcher.  It does NOT create
@@ -149,7 +150,7 @@
     }
 
     function hbGetStatus() {
-      var out = { live: false, ts: Date.now(), hostVersion: "2.0" };
+      var out = { live: false, ts: Date.now(), hostVersion: "3.1" };
       try {
         var sys = null, pg = null, info = null;
         try { sys = window.sys || window.NCSYS || null; } catch (e) {}
@@ -170,6 +171,7 @@
         out.sysPresent = !!sys;
         out.sysMethodCount = 0;
         if (sys) { try { out.sysMethodCount = Object.keys(sys).length; } catch (e) {} }
+        out.kaslr = hbKaslrStatus();
         out.S = null; out.tb = null; out.pf = null; out.h = null; out.b = null;
         out.slots = null; out.slotNames = null; out.bad = null; out.tmp = null; out.backend = null;
         if (st && typeof st === "object") {
@@ -252,6 +254,7 @@
         out.sysPresent = !!sys;
         out.sysMethods = [];
         if (sys) { try { out.sysMethods = Object.keys(sys); } catch (e) {} }
+        out.kaslr = hbKaslrStatus();
         var names = ["read64Any", "write64Any", "read64", "write64", "read32", "write32",
           "readBytes", "writeBytes", "readStr", "writeStr", "addrof", "fakeobj",
           "retarget", "restorePtr", "armWin", "defuseResolvers", "holdcheck", "holdcheckJSON"];
@@ -261,6 +264,7 @@
         }
         out.globals = {
           sys: typeof sys, NCSYS: typeof window.NCSYS, NCX: typeof window.NCX,
+          kaslr: typeof (sys && sys.kaslr),
           __pg: typeof window.__pg, __ARR: typeof window.__ARR, __EV: typeof window.__EV,
           __nc: typeof window.__nc, w18ready: typeof window.w18ready,
           w18status: typeof window.w18status, w18info: typeof window.w18info
@@ -547,6 +551,28 @@
         return (s && (typeof s === "object" || typeof s === "function")) ? s : null;
       } catch (e) { return null; }
     }
+    function hbKaslr() {
+      var s = hbSys();
+      return (s && s.kaslr && (typeof s.kaslr === "object" || typeof s.kaslr === "function")) ? s.kaslr : null;
+    }
+    /* Presence/status only: never calls sys.kaslr gates/one/run or any
+       native B2 method.  The Halfboard KASLR panel invokes those only from
+       explicit user clicks. */
+    function hbKaslrStatus() {
+      var s = hbSys(), k = hbKaslr();
+      var methods = [];
+      if (k) { try { methods = Object.keys(k); } catch (e) {} }
+      var version = null;
+      try { if (k && k.VERSION != null) version = String(k.VERSION); } catch (e) {}
+      return {
+        ok: !!k, available: !!k, sysPresent: !!s,
+        version: version, methods: methods,
+        injector: "/tools/sys_extras_inject.js",
+        module: "/native-call/sys_extras.js",
+        note: k ? "window.sys.kaslr present" :
+          "window.sys.kaslr absent: inject native-call/sys_extras.js (no reload) via tools/sys_extras_inject.js or WebInspector eval"
+      };
+    }
     function hbIsErr(r) {
       return r instanceof Error || !!(r && typeof r === "object" && (r.e !== undefined || r.error !== undefined));
     }
@@ -689,7 +715,7 @@
       } catch (e) { out.error = String(e && e.message || e); }
       return out;
     }
-    function hbPostUrl(url, body, contentType, asHex) {
+    function hbPostUrl(url, body, contentType, asHex, headers) {
       return new Promise(function (resolve) {
         var out = { ok: false, url: String(url == null ? "" : url), status: null, statusText: "",
                     responseBytes: null, responsePreview: "", contentType: "", sentBytes: null, error: null };
@@ -712,7 +738,13 @@
             payload = String(body == null ? "" : body);
             out.sentBytes = (typeof TextEncoder === "function") ? new TextEncoder().encode(payload).length : payload.length;
           }
-          fetch(out.url, { method: "POST", cache: "no-store", headers: { "content-type": ct }, body: payload }).then(function (r) {
+          var hdrs = { "content-type": ct };
+          if (headers && typeof headers === "object") {
+            for (var hk in headers) {
+              if (Object.prototype.hasOwnProperty.call(headers, hk)) hdrs[hk] = String(headers[hk]);
+            }
+          }
+          fetch(out.url, { method: "POST", cache: "no-store", headers: hdrs, body: payload }).then(function (r) {
             out.status = r.status;
             out.statusText = r.statusText || "";
             try { var c = r.headers.get("content-type"); if (c) out.contentType = c; } catch (e) {}
@@ -728,6 +760,10 @@
           resolve(out);
         }
       });
+    }
+    function hbPostJson(url, obj, headers) {
+      return hbPostUrl(url, JSON.stringify(obj == null ? {} : obj),
+                       "application/json", false, headers);
     }
     var HB_CHIP_BY_MODEL = { "iPhone18,4": "A19 Pro" };
     function hbParseBuildInfo() {
@@ -1004,6 +1040,10 @@
         } catch (e0) {}
         var st = hbCoreIpcStatus();
         st.injected = true;
+        var ks = hbKaslrStatus();
+        st.kaslr = ks.ok;
+        st.kaslrMethods = ks.methods;
+        st.kaslrStatus = ks;
         return st;
       }).catch(function (e) {
         return { ok: false, available: false, injected: false,
@@ -1157,10 +1197,12 @@
       readFile: hbReadFile,
       listFiles: hbListFiles,
       postUrl: hbPostUrl,
+      postJson: hbPostJson,
       getDeviceInfo: hbGetDeviceInfo,
       snapshotPage: hbSnapshotPage,
       coreipcStatus: hbCoreIpcStatus,
       coreipcCall: hbCoreIpcCall,
+      kaslrStatus: hbKaslrStatus,
       injectSysExtras: hbInjectSysExtras,
       grantSandboxExtension: hbGrantSandboxExtension,
       readSandboxExtensionTokens: hbReadSandboxExtensionTokens,
