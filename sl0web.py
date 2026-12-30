@@ -262,7 +262,7 @@ def build_handler(w18, hub):
                 origin = w18.request_origin(self.headers)
             except Exception:
                 origin = ""
-            host = w18.PUBLIC_HOST or (ips[0] if ips else "")
+            host = (ips[0] if ips else "") or (w18.PUBLIC_HOST or "")
             return {
                 "port": w18.PORT,
                 "publicHost": w18.PUBLIC_HOST or "",

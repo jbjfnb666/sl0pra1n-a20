@@ -1103,9 +1103,9 @@ function renderToolsStats(){
   el.innerHTML = items.map((x) => '<div class="kvitem"><div class="kk">' + esc(x[0]) + '</div><div class="vv">' + esc(x[1]) + '</div></div>').join("");
   const sv = S.server || {};
   const ips = Array.isArray(sv.localIPv4s) ? sv.localIPv4s : [];
-  const hostTxt = sv.publicHost || sv.host || ips[0] || "?";
+  const hostTxt = sv.host || (ips.length ? ips[0] : (sv.publicHost || "?"));
   const originTxt = sv.origin ? ' · 当前地址 <span class="mono">' + esc(sv.origin) + '</span>' : '';
-  const ipTxt = ips.length > 1 ? ' · 检测到的 IPv4: <span class="mono">' + esc(ips.join(", ")) + '</span>' : '';
+  const ipTxt = ips.length ? ' · 检测到的 IPv4: <span class="mono">' + esc(ips.join(", ")) + '</span>' : '';
   $("serverInfo").innerHTML = 'TLS: <span class="mono">' + esc(sv.tlsMode || "?") + '</span> · 端口 <span class="mono">' + esc(sv.port || "?") + '</span> · 主机 <span class="mono">' + esc(hostTxt) + '</span>' + originTxt + ipTxt + '<br>data: <span class="mono">' + esc(sv.data || "") + '</span>';
 }
 
